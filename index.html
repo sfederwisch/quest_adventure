@@ -815,58 +815,65 @@
     }
 
     // 2. Parse "2027 Quest Board" tab
-function applyBoardPayload(payload) {
-  if (!payload || !Array.isArray(payload.headers) || !Array.isArray(payload.rows)) return;
-
-  const headers = payload.headers.map(h => String(h || '').trim().toLowerCase());
-  const idx = (name) => headers.indexOf(name);
-
-  const iSlot = idx('slot');
-  const iCat = idx('category');
-  const iTitle = idx('title');
-  const iCurr = idx('current');
-  const iTarget = idx('target');
-  const iUnit = idx('unit');
-  const iSub = idx('subtitle');
-  const iStat = idx('stat');
-  const iStatus = idx('status');
-
-  // If Row 1 is a real table header, map rows directly
-  if (iTitle !== -1 || iCat !== -1) {
-    const icons = ['swords', 'quill', 'bolt', 'compass', 'dice'];
-    const tilts = ['tilt-1', 'tilt-2', 'tilt-3', 'tilt-4', 'tilt-5'];
-
-    const cards = payload.rows
-      .map((r, i) => {
-        const title = iTitle >= 0 ? String(r[iTitle] || '').trim() : '';
-        if (!title) return null;
-
-        const status = iStatus >= 0 ? String(r[iStatus] || 'ACTIVE').trim() : 'ACTIVE';
-        const slotNum = iSlot >= 0 ? parseNum(r[iSlot], i + 1) : i + 1;
-
-        return {
-          id: `live-bounty-${slotNum}-${i}`,
-          category: iCat >= 0 ? String(r[iCat] || 'Guild Bounty').trim() : 'Guild Bounty',
+    function applyBoardPayload(payload) {
+      if (!payload || !Array.isArray(payload.headers) || !Array.isArray(payload.rows)) return;
+    
+      const allRows = [payload.headers, ...payload.rows];
+      const headerIdx = allRows.findIndex(r =>
+        r.some(c => String(c || '').trim() === 'Slot / Archetype') &&
+        r.some(c => String(c || '').trim() === 'Quest Name')
+      );
+      if (headerIdx === -1) return;
+    
+      const hdr = allRows[headerIdx].map(c => String(c || '').trim().toLowerCase());
+      const iSlot = hdr.indexOf('slot / archetype');
+      const iName = hdr.indexOf('quest name');
+      const iProg = hdr.indexOf('progress / target');
+      const iSub  = hdr.indexOf('suggested action / why selected');
+    
+      const icons = ['quill', 'bolt', 'compass', 'swords', 'dice'];
+      const tilts = ['tilt-2', 'tilt-3', 'tilt-4', 'tilt-1', 'tilt-5'];
+    
+      const cards = [];
+      for (let r = headerIdx + 1; r < allRows.length; r++) {
+        const row = allRows[r] || [];
+        const categoryRaw = iSlot >= 0 ? String(row[iSlot] || '').trim() : '';
+        const title = iName >= 0 ? String(row[iName] || '').trim() : '';
+        if (!title || title.toLowerCase().startsWith('how to use')) break;
+    
+        const progText = iProg >= 0 ? String(row[iProg] || '').trim() : '';
+        const subtitle = iSub >= 0 ? String(row[iSub] || '').trim() : '';
+    
+        // Parse "0 / 2,000,000 (0%)"
+        const m = progText.match(/([\d,]+(?:\.\d+)?)\s*\/\s*([\d,]+(?:\.\d+)?)/);
+        const current = m ? Number(m[1].replace(/,/g, '')) : 0;
+        const target  = m ? Number(m[2].replace(/,/g, '')) : 100;
+    
+        // Strip leading emoji from category if desired
+        const category = categoryRaw.replace(/^[^\p{L}\p{N}]+/u, '').trim() || 'Guild Bounty';
+    
+        const statMatch = subtitle.match(/\(([A-Za-z]+):\s*[\d.]+\s*XP\)/i);
+        const stat = statMatch ? statMatch[1] : 'Guild Bounty';
+    
+        cards.push({
+          id: `live-bounty-${cards.length + 1}`,
+          category,
           title,
-          current: iCurr >= 0 ? parseNum(r[iCurr], 0) : 0,
-          target: iTarget >= 0 ? parseNum(r[iTarget], 100) : 100,
-          unit: iUnit >= 0 ? String(r[iUnit] || 'units').trim() : 'units',
-          subtitle: iSub >= 0 ? String(r[iSub] || '').trim() : 'Synced from live Quest Board',
-          stat: iStat >= 0 ? String(r[iStat] || 'Guild Bounty').trim() : 'Guild Bounty',
-          status,
-          icon: icons[i % icons.length],
-          tilt: tilts[i % tilts.length]
-        };
-      })
-      .filter(Boolean);
-
-    if (cards.length) {
-      state.noticeBoard = cards;
+          current,
+          target,
+          unit: 'units',
+          subtitle,
+          stat,
+          status: current >= target ? 'DONE' : 'ACTIVE',
+          icon: icons[cards.length % icons.length],
+          tilt: tilts[cards.length % tilts.length]
+        });
+      }
+    
+      if (cards.length) {
+        state.noticeBoard = cards;
+      }
     }
-    return;
-  }
-}
-
     // 3. Parse "2027 Character Sheet" tab
     function applyCharacterPayload(payload) {
       const allRows = [];
