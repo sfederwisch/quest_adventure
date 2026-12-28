@@ -259,9 +259,6 @@
           <h1 class="font-cinzel text-3xl sm:text-4xl lg:text-5xl font-bold text-amber-100 tracking-wide drop-shadow-[0_3px_4px_rgba(0,0,0,0.85)]">
             2027 Guild Quest Board
           </h1>
-          <p class="font-crimson italic text-amber-200/85 text-base sm:text-lg mt-0.5">
-            Live JSONP Companion • Your Google Sheet is the Only Source of Truth
-          </p>
         </div>
 
         <!-- Level & XP Parchment Plaque -->
@@ -1388,7 +1385,7 @@
       grid.innerHTML = filtered.map(b => {
         const fallbackEmoji = b.unlocked ? '🏅' : '🔒';
         const thumbUrl = b.imgId
-          ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(b.imgId)}&sz=w256`
+          ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(b.imgId)}&sz=w1024`
           : '';
         const iconHtml = thumbUrl
           ? `<img src="${escapeAttr(thumbUrl)}" alt="${escapeAttr(b.name)}" data-img-key="${escapeAttr(b.imgKey)}" loading="lazy" class="w-12 h-12 rounded-lg object-cover border border-amber-400/40 bg-black/40 shrink-0" onerror="handleBadgeImgError(this, '${fallbackEmoji}')" />`
