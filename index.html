@@ -409,6 +409,25 @@
 
       <!-- TAB 3: ADVENTURER'S DOSSIER -->
       <section id="panel-dossier" class="hidden space-y-8">
+        <!-- Class Selection & Active Title Banner -->
+        <div class="parchment-card rounded-2xl p-5 sm:p-6 relative">
+          <div class="iron-nail absolute top-3 left-3"></div>
+          <div class="iron-nail absolute top-3 right-3"></div>
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <div class="text-[11px] font-cinzel font-bold uppercase tracking-widest text-amber-900/75">
+                Active Class &amp; 30-Day Progression
+              </div>
+              <h2 id="dossier-active-class" class="font-cinzel text-2xl sm:text-3xl font-bold text-amber-950 mt-0.5">
+                Windrunner
+              </h2>
+              <p id="dossier-class-meta" class="font-crimson text-sm sm:text-base text-amber-900/85 mt-0.5">
+                Level 1 • 0 XP • Primary: Agility • Secondary: Agility
+              </p>
+            </div>
+          </div>
+        </div>
+
         <!-- RPG Stat Breakdown -->
         <div>
           <h2 class="font-cinzel text-xl sm:text-2xl font-bold text-amber-100 drop-shadow mb-4 px-1">
@@ -417,13 +436,19 @@
           <div id="stats-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4"></div>
         </div>
 
+        <!-- Active Weekly Encounter Banner -->
+        <div id="weekly-encounter-banner" class="parchment-card rounded-2xl p-5 relative hidden">
+          <div class="iron-nail absolute top-3 left-3"></div>
+          <div id="weekly-encounter-content"></div>
+        </div>
+
         <!-- Mega Bosses -->
         <div>
           <div class="flex items-center justify-between mb-4 px-1">
             <h2 class="font-cinzel text-xl sm:text-2xl font-bold text-amber-100 drop-shadow">
               ⚔️ Skill-Based Mega Bosses (Annual XP Trials)
             </h2>
-            <span class="text-xs font-cinzel text-amber-200/80 uppercase tracking-wider hidden sm:inline">From 2027 Character Sheet</span>
+            <span id="mega-bosses-summary" class="text-xs font-cinzel text-amber-200/80 uppercase tracking-wider hidden sm:inline">From 2027 Character Sheet</span>
           </div>
           <div id="mega-bosses-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
         </div>
@@ -436,7 +461,20 @@
             </h2>
             <span class="text-xs font-cinzel text-amber-200/80 uppercase tracking-wider hidden sm:inline">From 2027 Character Sheet</span>
           </div>
-          <div id="weekly-bosses-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"></div>
+          <div id="weekly-bosses-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+
+        <!-- Quarterly Titans & Raid Ecosystem -->
+        <div>
+          <div class="flex items-center justify-between mb-4 px-1">
+            <h2 class="font-cinzel text-xl sm:text-2xl font-bold text-amber-100 drop-shadow">
+              🌋 Quarterly Titans
+            </h2>
+            <span class="text-xs font-cinzel text-amber-200/80 uppercase tracking-wider hidden sm:inline">Seasonal Endurance</span>
+          </div>
+          <div id="active-titan-card" class="parchment-card rounded-2xl p-5 mb-4 relative"></div>
+          <div id="titan-roster-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4"></div>
+        </div>
         </div>
       </section>
 
@@ -567,6 +605,21 @@
   <script>
     const LS_URL_KEY = 'questboard_gas_url';
     const LS_TABS_KEY = 'questboard_gas_tabs';
+    const LS_CLASS_OVERRIDE_KEY = 'questboard_class_override_v1';
+
+    const STATS_ORDER = ['Agility', 'Intellect', 'Artisan', 'Vitality', 'Stewardship', 'Strength'];
+
+    const DEFAULT_CLASS_MATRIX = {
+      headers: STATS_ORDER,
+      rows: [
+        { primary: 'Agility', titles: ['Windrunner', 'Scout', 'Kinetic Artisan', 'Flow Dancer', 'Trailblazer', 'Dervish'] },
+        { primary: 'Intellect', titles: ['Spellblade', 'Archmage', 'Loreweaver', 'Cloistered Sage', 'Strategist', 'Spellsword'] },
+        { primary: 'Artisan', titles: ['Gadgeteer', 'Runesmith', 'Grand Artisan', 'Alchemist', 'Architect', 'Armorer'] },
+        { primary: 'Vitality', titles: ['Monk', 'Druid', 'Bard', 'Zen Master', 'Caretaker', 'Guardian'] },
+        { primary: 'Stewardship', titles: ['Quartermaster', 'Tactician', 'Guildmaster', 'Steward', 'Grand Warden', 'Commander'] },
+        { primary: 'Strength', titles: ['Skirmisher', 'Battlemage', 'Forgemaster', 'Juggernaut', 'Sentinel', 'Champion'] }
+      ]
+    };
 
     // Exact ALLOWED_TABS from your Google Apps Script
     const DEFAULT_TABS = {
@@ -576,19 +629,27 @@
       badges: '2027 Badges'
     };
 
-    // Clean empty state — ZERO hardcoded quests, bosses, badges, or statuses
     function createEmptyState() {
       return {
         character: {
           level: null,
           title: 'AWAITING SHEET',
+          activeClass: 'Windrunner',
+          primaryStat: 'Agility',
+          secondaryStat: 'Agility',
           xp: 0,
           completedCount: 0,
-          totalQuests: 0
+          totalQuests: 0,
+          megaSummary: { slainText: '', siegeText: '' },
+          activeTitan: null,
+          titanRoster: [],
+          raidRules: [],
+          classMatrix: DEFAULT_CLASS_MATRIX
         },
         stats: [],
         noticeBoard: [],
         quests: [],
+        weeklyEncounter: null,
         megaBosses: [],
         weeklyBosses: [],
         badges: [],
@@ -625,6 +686,15 @@
       }
     }
 
+    function getClassOverride() {
+      try {
+        const raw = localStorage.getItem(LS_CLASS_OVERRIDE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
     function escapeAttr(val) {
       return String(val || '')
         .replace(/&/g, '&amp;')
@@ -632,6 +702,19 @@
         .replace(/'/g, '&#39;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+    }
+
+    function parseNum(val, fallback = 0) {
+      const n = Number(String(val || '').replace(/[^0-9.-]/g, ''));
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function lookupMatrixClass(matrix, primary, secondary) {
+      const rows = (matrix && matrix.rows) || DEFAULT_CLASS_MATRIX.rows;
+      const headers = (matrix && matrix.headers) || DEFAULT_CLASS_MATRIX.headers;
+      const row = rows.find(r => r.primary === primary);
+      const colIdx = headers.indexOf(secondary);
+      return row && colIdx >= 0 ? row.titles[colIdx] : null;
     }
 
     // JSONP Fetcher with 10-second timeout and full cleanup
@@ -717,12 +800,7 @@
       }
     }
 
-    function parseNum(val, fallback = 0) {
-      const n = Number(String(val || '').replace(/[^0-9.-]/g, ''));
-      return Number.isFinite(n) ? n : fallback;
-    }
-
-    // 1. Parse "2027" tab (summary row + header row + category sections + quest rows)
+    // 1. Parse "2027" tab
     function applyQuestsPayload(payload) {
       const allRows = [];
       if (Array.isArray(payload.headers) && payload.headers.some(c => String(c).trim() !== '')) {
@@ -732,7 +810,7 @@
         allRows.push(...payload.rows);
       }
 
-      let headerIdx = allRows.findIndex(r => r.some(c => String(c).trim().toLowerCase() === 'goal'));
+      const headerIdx = allRows.findIndex(r => r.some(c => String(c).trim().toLowerCase() === 'goal'));
       if (headerIdx === -1) return;
 
       const headers = allRows[headerIdx].map(h => String(h).trim().toLowerCase());
@@ -787,92 +865,208 @@
       state.character.level = Math.max(1, Math.floor(state.character.xp / 100) + 1);
       state.character.title = state.character.level >= 10 ? 'VETERAN' : state.character.level >= 5 ? 'PATHFINDER' : 'WAYFARER';
 
-      const statIcons = {
-        Intellect: '📚',
-        Artisan: '🧶',
-        Vitality: '🌿',
-        Strength: '⚔️',
-        Agility: '⚡',
-        Stewardship: '💰'
-      };
-      const statColors = {
-        Intellect: 'text-sky-900',
-        Artisan: 'text-purple-900',
-        Vitality: 'text-emerald-900',
-        Strength: 'text-red-900',
-        Agility: 'text-amber-900',
-        Stewardship: 'text-stone-900'
-      };
-      state.stats = Object.entries(statTotals).map(([name, xp]) => ({
-        name,
-        xp,
-        icon: statIcons[name] || '✨',
-        color: statColors[name] || 'text-amber-950'
-      }));
+      if (!state.stats.length) {
+        const statIcons = {
+          Intellect: '📚',
+          Artisan: '🧶',
+          Vitality: '🌿',
+          Strength: '⚔️',
+          Agility: '⚡',
+          Stewardship: '💰'
+        };
+        const statColors = {
+          Intellect: 'text-sky-900',
+          Artisan: 'text-purple-900',
+          Vitality: 'text-emerald-900',
+          Strength: 'text-red-900',
+          Agility: 'text-amber-900',
+          Stewardship: 'text-stone-900'
+        };
+        state.stats = Object.entries(statTotals).map(([name, xp]) => ({
+          name,
+          pillar: '',
+          xp,
+          xpAllTime: xp,
+          share: '',
+          icon: statIcons[name] || '✨',
+          color: statColors[name] || 'text-amber-950'
+        }));
+      }
     }
 
-    // 2. Parse "2027 Quest Board" tab
+    // 2. Parse "2027 Quest Board" tab (handles reverted B8:E13 table AND flat A1:I6 table)
     function applyBoardPayload(payload) {
       if (!payload || !Array.isArray(payload.headers) || !Array.isArray(payload.rows)) return;
-    
+
       const allRows = [payload.headers, ...payload.rows];
+
+      // Reverted B8:E13 table layout
       const headerIdx = allRows.findIndex(r =>
         r.some(c => String(c || '').trim() === 'Slot / Archetype') &&
         r.some(c => String(c || '').trim() === 'Quest Name')
       );
-      if (headerIdx === -1) return;
-    
-      const hdr = allRows[headerIdx].map(c => String(c || '').trim().toLowerCase());
-      const iSlot = hdr.indexOf('slot / archetype');
-      const iName = hdr.indexOf('quest name');
-      const iProg = hdr.indexOf('progress / target');
-      const iSub  = hdr.indexOf('suggested action / why selected');
-    
-      const icons = ['quill', 'bolt', 'compass', 'swords', 'dice'];
-      const tilts = ['tilt-2', 'tilt-3', 'tilt-4', 'tilt-1', 'tilt-5'];
-    
-      const cards = [];
-      for (let r = headerIdx + 1; r < allRows.length; r++) {
-        const row = allRows[r] || [];
-        const categoryRaw = iSlot >= 0 ? String(row[iSlot] || '').trim() : '';
-        const title = iName >= 0 ? String(row[iName] || '').trim() : '';
-        if (!title || title.toLowerCase().startsWith('how to use')) break;
-    
-        const progText = iProg >= 0 ? String(row[iProg] || '').trim() : '';
-        const subtitle = iSub >= 0 ? String(row[iSub] || '').trim() : '';
-    
-        // Parse "0 / 2,000,000 (0%)"
-        const m = progText.match(/([\d,]+(?:\.\d+)?)\s*\/\s*([\d,]+(?:\.\d+)?)/);
-        const current = m ? Number(m[1].replace(/,/g, '')) : 0;
-        const target  = m ? Number(m[2].replace(/,/g, '')) : 100;
-    
-        // Strip leading emoji from category if desired
-        const category = categoryRaw.replace(/^[^\p{L}\p{N}]+/u, '').trim() || 'Guild Bounty';
-    
-        const statMatch = subtitle.match(/\(([A-Za-z]+):\s*[\d.]+\s*XP\)/i);
-        const stat = statMatch ? statMatch[1] : 'Guild Bounty';
-    
-        cards.push({
-          id: `live-bounty-${cards.length + 1}`,
-          category,
-          title,
-          current,
-          target,
-          unit: 'units',
-          subtitle,
-          stat,
-          status: current >= target ? 'DONE' : 'ACTIVE',
-          icon: icons[cards.length % icons.length],
-          tilt: tilts[cards.length % tilts.length]
-        });
+      if (headerIdx !== -1) {
+        const hdr = allRows[headerIdx].map(c => String(c || '').trim().toLowerCase());
+        const iSlot = hdr.indexOf('slot / archetype');
+        const iName = hdr.indexOf('quest name');
+        const iProg = hdr.indexOf('progress / target');
+        const iSub = hdr.indexOf('suggested action / why selected');
+
+        const icons = ['quill', 'bolt', 'compass', 'swords', 'dice'];
+        const tilts = ['tilt-2', 'tilt-3', 'tilt-4', 'tilt-1', 'tilt-5'];
+
+        const cards = [];
+        for (let r = headerIdx + 1; r < allRows.length; r++) {
+          const row = allRows[r] || [];
+          const categoryRaw = iSlot >= 0 ? String(row[iSlot] || '').trim() : '';
+          const title = iName >= 0 ? String(row[iName] || '').trim() : '';
+          if (!title || title.toLowerCase().startsWith('how to use')) break;
+
+          const progText = iProg >= 0 ? String(row[iProg] || '').trim() : '';
+          const subtitle = iSub >= 0 ? String(row[iSub] || '').trim() : '';
+
+          const m = progText.match(/([\d,]+(?:\.\d+)?)\s*\/\s*([\d,]+(?:\.\d+)?)/);
+          const current = m ? Number(m[1].replace(/,/g, '')) : 0;
+          const target = m ? Number(m[2].replace(/,/g, '')) : 100;
+
+          const category = categoryRaw.replace(/^[^\p{L}\p{N}]+/u, '').trim() || 'Guild Bounty';
+          const statMatch = subtitle.match(/\(([A-Za-z]+):\s*[\d.]+\s*XP\)/i);
+          const stat = statMatch ? statMatch[1] : 'Guild Bounty';
+
+          cards.push({
+            id: `live-bounty-${cards.length + 1}`,
+            category,
+            title,
+            current,
+            target,
+            unit: 'units',
+            subtitle,
+            stat,
+            status: current >= target ? 'DONE' : 'ACTIVE',
+            icon: icons[cards.length % icons.length],
+            tilt: tilts[cards.length % tilts.length]
+          });
+        }
+        if (cards.length) state.noticeBoard = cards;
+        return;
       }
-    
-      if (cards.length) {
-        state.noticeBoard = cards;
+
+      // Flat A1:I6 fallback
+      const flatHdr = allRows[0].map(c => String(c || '').trim().toLowerCase());
+      const iTitle = flatHdr.indexOf('title');
+      if (iTitle !== -1) {
+        const iCat = flatHdr.indexOf('category');
+        const iCurr = flatHdr.indexOf('current');
+        const iTarget = flatHdr.indexOf('target');
+        const iUnit = flatHdr.indexOf('unit');
+        const iSub = flatHdr.indexOf('subtitle');
+        const iStat = flatHdr.indexOf('stat');
+        const iStatus = flatHdr.indexOf('status');
+        const icons = ['swords', 'quill', 'bolt', 'compass', 'dice'];
+        const tilts = ['tilt-1', 'tilt-2', 'tilt-3', 'tilt-4', 'tilt-5'];
+        const cards = payload.rows
+          .map((r, i) => {
+            const title = String(r[iTitle] || '').trim();
+            if (!title) return null;
+            return {
+              id: `live-bounty-${i + 1}`,
+              category: iCat >= 0 ? String(r[iCat] || 'Guild Bounty').trim() : 'Guild Bounty',
+              title,
+              current: iCurr >= 0 ? parseNum(r[iCurr], 0) : 0,
+              target: iTarget >= 0 ? parseNum(r[iTarget], 100) : 100,
+              unit: iUnit >= 0 ? String(r[iUnit] || 'units').trim() : 'units',
+              subtitle: iSub >= 0 ? String(r[iSub] || '').trim() : '',
+              stat: iStat >= 0 ? String(r[iStat] || 'Guild Bounty').trim() : 'Guild Bounty',
+              status: iStatus >= 0 ? String(r[iStatus] || 'ACTIVE').trim() : 'ACTIVE',
+              icon: icons[i % icons.length],
+              tilt: tilts[i % tilts.length]
+            };
+          })
+          .filter(Boolean);
+        if (cards.length) state.noticeBoard = cards;
       }
     }
-    // 3. Parse "2027 Character Sheet" tab
+
+    // 3. Parse "2027 Character Sheet" tab (prefers structured payload.character from doGet, falls back to grid scan)
     function applyCharacterPayload(payload) {
+      if (payload && payload.character && typeof payload.character === 'object') {
+        const c = payload.character;
+
+        if (c.activeClass) state.character.activeClass = c.activeClass;
+        if (c.primaryStat) state.character.primaryStat = c.primaryStat;
+        if (c.secondaryStat) state.character.secondaryStat = c.secondaryStat;
+        if (typeof c.level === 'number') state.character.level = c.level;
+        if (typeof c.xp === 'number' && c.xp > 0) state.character.xp = c.xp;
+        if (c.megaSummary) state.character.megaSummary = c.megaSummary;
+        if (c.activeTitan) state.character.activeTitan = c.activeTitan;
+        if (Array.isArray(c.titanRoster) && c.titanRoster.length) state.character.titanRoster = c.titanRoster;
+        if (Array.isArray(c.raidRules) && c.raidRules.length) state.character.raidRules = c.raidRules;
+        if (c.classMatrix && Array.isArray(c.classMatrix.rows) && c.classMatrix.rows.length) {
+          state.character.classMatrix = c.classMatrix;
+        }
+
+        if (Array.isArray(c.stats) && c.stats.length) {
+          const statIcons = {
+            Intellect: '📚',
+            Artisan: '🧶',
+            Vitality: '🌿',
+            Strength: '⚔️',
+            Agility: '⚡',
+            Stewardship: '💰'
+          };
+          const statColors = {
+            Intellect: 'text-sky-900',
+            Artisan: 'text-purple-900',
+            Vitality: 'text-emerald-900',
+            Strength: 'text-red-900',
+            Agility: 'text-amber-900',
+            Stewardship: 'text-stone-900'
+          };
+          state.stats = c.stats.map(s => ({
+            name: s.stat,
+            pillar: s.pillar || '',
+            xp: parseNum(s.xp30d, 0),
+            xpAllTime: parseNum(s.xpAllTime, 0),
+            share: s.share30d || '0.0%',
+            icon: statIcons[s.stat] || '✨',
+            color: statColors[s.stat] || 'text-amber-950'
+          }));
+        }
+
+        if (c.weeklyBoss && c.weeklyBoss.name) {
+          state.weeklyEncounter = c.weeklyBoss;
+        }
+
+        if (Array.isArray(c.megaBosses) && c.megaBosses.length) {
+          state.megaBosses = c.megaBosses.map(m => {
+            const statMatch = String(m.name || '').match(/\(([^)]+)\)/);
+            const remHp = parseNum(m.remainingText, m.maxHp || 0);
+            return {
+              name: String(m.name || '').replace(/\([^)]*\)/, '').trim(),
+              stat: statMatch ? statMatch[1] : 'Trial',
+              hp: parseNum(m.maxHp, 0),
+              currentHp: remHp,
+              unitsText: m.unitsText || '',
+              remainingText: m.remainingText || '',
+              status: String(m.statusText || '').toUpperCase().includes('ACTIVE') ? 'ACTIVE' : (m.statusText || 'TRIAL')
+            };
+          });
+        }
+
+        if (Array.isArray(c.weeklyRoster) && c.weeklyRoster.length) {
+          state.weeklyBosses = c.weeklyRoster.map(b => ({
+            id: b.id,
+            name: b.name,
+            stat: b.weakness || '',
+            mult: `${b.multiplier || 2}x`,
+            hp: parseNum(b.maxHp, 500),
+            status: b.status || 'QUEUED'
+          }));
+        }
+        return;
+      }
+
+      // Grid fallback if payload.character wasn't returned
       const allRows = [];
       if (Array.isArray(payload.headers)) allRows.push(payload.headers);
       if (Array.isArray(payload.rows)) allRows.push(...payload.rows);
@@ -928,11 +1122,11 @@
         }
       }
 
-      state.megaBosses = megaBosses;
-      state.weeklyBosses = weeklyBosses;
+      if (megaBosses.length) state.megaBosses = megaBosses;
+      if (weeklyBosses.length) state.weeklyBosses = weeklyBosses;
     }
 
-    // 4. Parse "2027 Badges" tab (including Image Key & Image File ID)
+    // 4. Parse "2027 Badges" tab
     function applyBadgesPayload(payload) {
       const allRows = [];
       if (Array.isArray(payload.headers)) allRows.push(payload.headers);
@@ -1101,8 +1295,14 @@
 
     function renderHeader() {
       const hasData = isLive && state.character.totalQuests > 0;
+      const override = getClassOverride();
+      const matrix = state.character.classMatrix || DEFAULT_CLASS_MATRIX;
+      const primary = override?.primary || state.character.primaryStat || 'Agility';
+      const secondary = override?.secondary || state.character.secondaryStat || primary;
+      const effectiveClass = lookupMatrixClass(matrix, primary, secondary) || state.character.activeClass || state.character.title;
+
       document.getElementById('char-level-title').textContent = hasData
-        ? `LEVEL ${state.character.level} • ${state.character.title}`
+        ? `LVL ${state.character.level} • ${effectiveClass.toUpperCase()}`
         : 'AWAITING SHEET';
       document.getElementById('char-xp').textContent = hasData
         ? state.character.xp.toLocaleString()
@@ -1142,7 +1342,7 @@
             <div class="iron-nail absolute -top-2 left-1/2 -translate-x-1/2"></div>
             <div class="flex items-start justify-between gap-3 mb-4">
               <div class="flex items-center gap-3">
-                <div class="wax-seal w-28 h-28 rounded-full flex items-center justify-center shrink-0">
+                <div class="wax-seal w-12 h-12 rounded-full flex items-center justify-center shrink-0">
                   ${getEmblemSVG(card.icon)}
                 </div>
                 <div>
@@ -1273,18 +1473,103 @@
       }).join('');
     }
 
+    function initClassSelectors() {
+      const priSel = document.getElementById('class-primary-select');
+      const secSel = document.getElementById('class-secondary-select');
+      if (!priSel || !secSel) return;
+
+      const opts = STATS_ORDER.map(s => `<option value="${s}">${s}</option>`).join('');
+      priSel.innerHTML = opts;
+      secSel.innerHTML = opts;
+
+      const saveOverride = () => {
+        try {
+          localStorage.setItem(LS_CLASS_OVERRIDE_KEY, JSON.stringify({
+            primary: priSel.value,
+            secondary: secSel.value
+          }));
+        } catch (e) {}
+        renderHeader();
+        renderDossier();
+      };
+
+      priSel.onchange = saveOverride;
+      secSel.onchange = saveOverride;
+    }
+
+    function resetClassOverride() {
+      try {
+        localStorage.removeItem(LS_CLASS_OVERRIDE_KEY);
+      } catch (e) {}
+      renderHeader();
+      renderDossier();
+      showToast('Reverted class title to sheet calculation.');
+    }
+
     function renderDossier() {
+      const override = getClassOverride();
+      const matrix = state.character.classMatrix || DEFAULT_CLASS_MATRIX;
+      const primary = override?.primary || state.character.primaryStat || 'Agility';
+      const secondary = override?.secondary || state.character.secondaryStat || primary;
+      const effectiveClass = lookupMatrixClass(matrix, primary, secondary) || state.character.activeClass || state.character.title;
+
+      const priSel = document.getElementById('class-primary-select');
+      const secSel = document.getElementById('class-secondary-select');
+      if (priSel && secSel) {
+        priSel.value = primary;
+        secSel.value = secondary;
+      }
+
+      document.getElementById('dossier-active-class').textContent = effectiveClass;
+      document.getElementById('dossier-class-meta').textContent =
+        `Level ${state.character.level || 1} • ${Number(state.character.xp || 0).toLocaleString()} XP • Primary: ${primary} • Secondary: ${secondary}${override ? ' (Manual Override)' : ''}`;
+
+      // Stats
       const statsEl = document.getElementById('stats-grid');
       if (!state.stats.length) {
-        statsEl.innerHTML = `<div class="col-span-full parchment-card rounded-xl p-5 text-center text-sm font-crimson italic text-amber-900/80">No RPG stats loaded yet. Sync your live <code>2027</code> tab.</div>`;
+        statsEl.innerHTML = `<div class="col-span-full parchment-card rounded-xl p-5 text-center text-sm font-crimson italic text-amber-900/80">No RPG stats loaded yet. Sync your live <code>2027 Character Sheet</code> tab.</div>`;
       } else {
         statsEl.innerHTML = state.stats.map(s => `
           <div class="parchment-card rounded-xl p-3.5 text-center">
             <div class="text-2xl mb-1">${s.icon}</div>
             <div class="font-cinzel text-xs font-bold uppercase tracking-wider text-amber-950">${escapeAttr(s.name)}</div>
-            <div class="font-cinzel text-lg font-extrabold ${s.color} mt-0.5">${s.xp.toLocaleString()} <span class="text-[10px]">XP</span></div>
+            <div class="font-cinzel text-lg font-extrabold ${s.color} mt-0.5">${Number(s.xp || 0).toLocaleString()} <span class="text-[10px]">XP</span></div>
+            <div class="text-[10px] text-amber-900/70 font-crimson">${escapeAttr(s.pillar || '')}${s.share ? ` • ${escapeAttr(s.share)}` : ''}</div>
           </div>
         `).join('');
+      }
+
+      // Weekly encounter banner
+      const encBanner = document.getElementById('weekly-encounter-banner');
+      const encContent = document.getElementById('weekly-encounter-content');
+      if (state.weeklyEncounter && state.weeklyEncounter.name) {
+        const wb = state.weeklyEncounter;
+        encBanner.classList.remove('hidden');
+        encContent.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-cinzel font-bold uppercase tracking-widest text-wax">Active Weekly Boss Encounter</div>
+              <h3 class="font-cinzel text-xl font-bold text-amber-950">${escapeAttr(wb.name)}</h3>
+              <p class="text-xs sm:text-sm text-amber-900/85 font-crimson">
+                Weakness: <strong>${escapeAttr(wb.weakness)}</strong> (${wb.multiplier || 2}x) • HP Left: <strong>${Number(wb.remainingHp ?? wb.maxHp ?? 500).toLocaleString()}</strong> / ${Number(wb.maxHp || 500).toLocaleString()}
+                ${wb.windowText ? ` • Window: ${escapeAttr(wb.windowText)}` : ''}
+                ${wb.timeRemaining ? ` • ${escapeAttr(wb.timeRemaining)} left` : ''}
+              </p>
+            </div>
+            <span class="stamp-active px-2.5 py-1 text-[10px] rounded-sm self-start sm:self-center">${escapeAttr(wb.statusText || 'ACTIVE')}</span>
+          </div>
+        `;
+      } else {
+        encBanner.classList.add('hidden');
+      }
+
+      // Mega Bosses
+      const megaSummaryEl = document.getElementById('mega-bosses-summary');
+      const ms = state.character.megaSummary || {};
+      if (ms.slainText || ms.siegeText) {
+        megaSummaryEl.textContent = `${ms.slainText || ''} ${ms.siegeText ? '• ' + ms.siegeText : ''}`.trim();
+      } else {
+        megaSummaryEl.textContent = 'From 2027 Character Sheet';
       }
 
       const megaEl = document.getElementById('mega-bosses-grid');
@@ -1292,8 +1577,8 @@
         megaEl.innerHTML = `<div class="col-span-full parchment-card rounded-xl p-5 text-center text-sm font-crimson italic text-amber-900/80">No Mega Bosses loaded yet. Sync your live <code>2027 Character Sheet</code> tab.</div>`;
       } else {
         megaEl.innerHTML = state.megaBosses.map(b => {
-          const isActive = b.status === 'ACTIVE';
-          const pct = b.hp > 0 ? Math.round((b.currentHp / b.hp) * 100) : 0;
+          const isActive = String(b.status || '').toUpperCase().includes('ACTIVE');
+          const pct = b.hp > 0 ? Math.max(0, Math.min(100, Math.round((b.currentHp / b.hp) * 100))) : 0;
           return `
             <div class="parchment-card rounded-xl p-5 relative">
               <div class="iron-nail absolute top-2.5 right-2.5"></div>
@@ -1305,8 +1590,8 @@
                 ${isActive ? `<span class="stamp-active px-2 py-0.5 text-[10px] rounded-sm">ACTIVE</span>` : `<span class="px-2 py-0.5 text-[10px] font-cinzel font-bold rounded bg-amber-900/10 text-amber-900/70">${escapeAttr(b.status)}</span>`}
               </div>
               <div class="flex items-center justify-between text-xs font-semibold text-amber-950 mb-1">
-                <span>Boss HP</span>
-                <span>${b.currentHp.toLocaleString()} / ${b.hp.toLocaleString()} HP</span>
+                <span>${escapeAttr(b.unitsText || 'Boss HP')}</span>
+                <span>${escapeAttr(b.remainingText || `${Number(b.currentHp || 0).toLocaleString()} / ${Number(b.hp || 0).toLocaleString()} HP`)}</span>
               </div>
               <div class="w-full h-3 rounded-full ink-track overflow-hidden">
                 <div class="h-full boss-hp-fill rounded-full" style="width:${pct}%"></div>
@@ -1316,19 +1601,20 @@
         }).join('');
       }
 
+      // Rotating Weekly Boss Roster
       const weeklyEl = document.getElementById('weekly-bosses-grid');
       if (!state.weeklyBosses.length) {
         weeklyEl.innerHTML = `<div class="col-span-full parchment-card rounded-xl p-5 text-center text-sm font-crimson italic text-amber-900/80">No Weekly Bosses loaded yet. Sync your live <code>2027 Character Sheet</code> tab.</div>`;
       } else {
         weeklyEl.innerHTML = state.weeklyBosses.map(w => {
-          const isActive = w.status.toUpperCase().includes('ACTIVE');
+          const isActive = String(w.status || '').toUpperCase().includes('ACTIVE');
           return `
             <div class="parchment-card rounded-xl p-4 relative ${isActive ? 'ring-2 ring-wax/70' : 'opacity-90'}">
               <div class="flex items-center justify-between mb-2">
                 <span class="text-[10px] font-cinzel font-bold uppercase tracking-wider px-2 py-0.5 rounded ${isActive ? 'bg-wax text-amber-50' : 'bg-amber-900/15 text-amber-950'}">${escapeAttr(w.status)}</span>
                 <span class="text-[11px] font-cinzel font-bold text-gold-dark">${escapeAttr(w.mult)}</span>
               </div>
-              <h4 class="font-cinzel text-base font-bold text-amber-950">${escapeAttr(w.name)}</h4>
+              <h4 class="font-cinzel text-base font-bold text-amber-950">${w.id ? `#${escapeAttr(w.id)} ` : ''}${escapeAttr(w.name)}</h4>
               <p class="text-xs text-amber-900/80 font-crimson italic mb-2">${escapeAttr(w.stat)} • ${w.hp} HP</p>
               <div class="w-full h-2 rounded-full ink-track overflow-hidden">
                 <div class="h-full boss-hp-fill rounded-full" style="width:100%"></div>
@@ -1337,6 +1623,71 @@
           `;
         }).join('');
       }
+
+      // Active Titan & Annual Roster
+      const titanCard = document.getElementById('active-titan-card');
+      const at = state.character.activeTitan;
+      if (at && at.title) {
+        titanCard.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-cinzel font-bold uppercase tracking-widest text-wax">Active Quarterly Titan</div>
+              <h3 class="font-cinzel text-xl font-bold text-amber-950">${escapeAttr(at.title)} <span class="text-xs font-normal text-amber-800">(${escapeAttr(at.quarter || '')} • ${escapeAttr(at.timeline || '')})</span></h3>
+              <p class="text-xs sm:text-sm text-amber-900/85 font-crimson mt-0.5">
+                HP Left: <strong>${Number(at.hpLeft ?? at.maxHp ?? 0).toLocaleString()}</strong> / ${Number(at.maxHp || 0).toLocaleString()}
+                ${at.hpBarText ? ` (${escapeAttr(at.hpBarText)})` : ''}
+                • Base XP: ${Number(at.baseXp || 0).toLocaleString()} • Siege: ${Number(at.siegeDamage || 0).toLocaleString()} • Total Dmg: ${Number(at.totalDamage || 0).toLocaleString()}
+              </p>
+            </div>
+            <span class="stamp-active px-2.5 py-1 text-[10px] rounded-sm self-start sm:self-center">${escapeAttr(at.status || 'ACTIVE')}</span>
+          </div>
+        `;
+      } else {
+        titanCard.innerHTML = `<p class="text-sm font-crimson italic text-amber-900/80 text-center">No Titan telemetry loaded yet. Sync your live <code>2027 Character Sheet</code> tab.</p>`;
+      }
+
+      const titanRosterEl = document.getElementById('titan-roster-grid');
+      const roster = state.character.titanRoster || [];
+      titanRosterEl.innerHTML = roster.map(tr => `
+        <div class="parchment-card rounded-xl p-4">
+          <div class="flex items-center justify-between text-[10px] font-cinzel font-bold uppercase tracking-wider text-amber-900/75 mb-1">
+            <span>${escapeAttr(tr.quarter)}</span>
+            <span>${escapeAttr(tr.status)}</span>
+          </div>
+          <h4 class="font-cinzel text-sm font-bold text-amber-950">${escapeAttr(tr.name)}</h4>
+          <p class="text-xs text-amber-900/75 font-crimson italic">${escapeAttr(tr.window)}</p>
+          <p class="text-xs text-amber-950 font-semibold mt-1.5">${Number(tr.maxHp || 0).toLocaleString()} HP • ${escapeAttr(tr.siegeDamage || '')}</p>
+        </div>
+      `).join('');
+
+      const rules = state.character.raidRules || [];
+      const rulesCard = document.getElementById('raid-rules-card');
+      const rulesList = document.getElementById('raid-rules-list');
+      if (rules.length) {
+        rulesCard.classList.remove('hidden');
+        rulesList.innerHTML = rules.map(r => `<li>${escapeAttr(r)}</li>`).join('');
+      } else {
+        rulesCard.classList.add('hidden');
+      }
+
+      // 6x6 Class Title Matrix
+      const matrixTable = document.getElementById('class-matrix-table');
+      const mHeaders = matrix.headers || STATS_ORDER;
+      const mRows = matrix.rows || DEFAULT_CLASS_MATRIX.rows;
+      const thead = `<thead><tr class="border-b-2 border-amber-900/30 font-cinzel text-xs uppercase text-amber-950"><th class="py-2 px-2">Primary \\ Secondary</th>${
+        mHeaders.map(h => `<th class="py-2 px-2">${escapeAttr(h)}</th>`).join('')
+      }</tr></thead>`;
+      const tbody = `<tbody class="divide-y divide-amber-900/15">${
+        mRows.map(r => `<tr>
+          <th class="py-2 px-2 font-cinzel text-xs font-bold text-amber-950">${escapeAttr(r.primary)}</th>
+          ${(r.titles || []).map((title, idx) => {
+            const isSelected = r.primary === primary && mHeaders[idx] === secondary;
+            const cls = isSelected ? 'bg-gold/35 font-bold text-amber-950 rounded' : 'text-amber-900/90';
+            return `<td class="py-2 px-2 ${cls}">${escapeAttr(title)}</td>`;
+          }).join('')}
+        </tr>`).join('')
+      }</tbody>`;
+      matrixTable.innerHTML = thead + tbody;
     }
 
     function setBadgeFilter(kind, value) {
@@ -1388,7 +1739,7 @@
           ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(b.imgId)}&sz=w1024`
           : '';
         const iconHtml = thumbUrl
-          ? `<img src="${escapeAttr(thumbUrl)}" alt="${escapeAttr(b.name)}" data-img-key="${escapeAttr(b.imgKey)}" loading="lazy" class="w-12 h-12 rounded-lg object-cover border border-amber-400/40 bg-black/40 shrink-0" onerror="handleBadgeImgError(this, '${fallbackEmoji}')" />`
+          ? `<img src="${escapeAttr(thumbUrl)}" alt="${escapeAttr(b.name)}" data-img-key="${escapeAttr(b.imgKey)}" loading="lazy" class="w-40 h-40 rounded-lg object-cover border border-amber-400/40 bg-black/40 shrink-0" onerror="handleBadgeImgError(this, '${fallbackEmoji}')" />`
           : `<span class="text-2xl leading-none">${fallbackEmoji}</span>`;
 
         return `
@@ -1396,8 +1747,8 @@
             <div>
               <div class="flex items-center justify-between gap-2 mb-3">
                 ${iconHtml}
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-cinzel font-bold border ${tierColors[b.tier] || tierColors.Common}">${escapeAttr(b.tier)}</span>
               </div>
+                <div class="w-12 px-2 py-0.5 rounded-full text-[10px] font-cinzel font-bold border ${tierColors[b.tier] || tierColors.Common}">${escapeAttr(b.tier)}</div>
               <div class="text-[10px] font-cinzel uppercase tracking-widest text-amber-300/70">${escapeAttr(b.category)}</div>
               <h4 class="font-cinzel text-sm sm:text-base font-bold text-amber-100 mt-0.5">${escapeAttr(b.name)}</h4>
               <p class="text-xs font-crimson text-amber-100/70 mt-1">${escapeAttr(b.desc)}</p>
@@ -1471,6 +1822,7 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      initClassSelectors();
       renderAll();
       updateStatusUI();
       if (getSavedUrl()) {
