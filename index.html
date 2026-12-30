@@ -302,11 +302,8 @@
         </nav>
 
         <div class="flex flex-wrap items-center justify-center md:justify-end gap-2">
-          <button onclick="rerollWildcard()" class="btn-gold px-4 py-2.5 rounded-lg font-cinzel text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer">
-            <span>🎲</span> Reroll Wildcard
-          </button>
-          <button onclick="openEndpointModal()" class="btn-leather px-4 py-2.5 rounded-lg font-cinzel text-xs sm:text-sm font-semibold tracking-wider flex items-center gap-2 cursor-pointer">
-            <span>🔌</span> Endpoint / Sync
+          <button onclick="forceSyncNow()" class="btn-wood px-4 py-2.5 rounded-lg font-cinzel text-xs sm:text-sm font-semibold tracking-wider flex items-center gap-2 cursor-pointer" title="Bypass cache cooldown and fetch fresh data from Google Sheets">
+            <span>🔄</span> Force Sync
           </button>
         </div>
       </div>
@@ -333,13 +330,18 @@
     <main>
       <!-- TAB 1: NOTICE BOARD -->
       <section id="panel-board" class="space-y-6">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-1">
-          <h2 class="font-cinzel text-xl sm:text-2xl font-bold text-amber-100 drop-shadow">
-            Active Guild Bounties
-          </h2>
-          <p class="text-xs sm:text-sm text-amber-200/80 font-crimson italic">
-            Loaded live from the <code>2027 Quest Board</code> tab. Zero hardcoded tasks.
-          </p>
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-1">
+          <div>
+            <h2 class="font-cinzel text-xl sm:text-2xl font-bold text-amber-100 drop-shadow">
+              Active Guild Bounties
+            </h2>
+            <p class="text-xs sm:text-sm text-amber-200/80 font-crimson italic">
+              Loaded live from the <code>2027 Quest Board</code> tab. Cached locally for instant mobile reloads.
+            </p>
+          </div>
+          <button onclick="rerollWildcard()" class="btn-gold self-start sm:self-center px-4 py-2 rounded-lg font-cinzel text-xs sm:text-sm font-bold tracking-wider flex items-center gap-2 cursor-pointer shrink-0">
+            <span>🎲</span> Reroll Wildcard
+          </button>
         </div>
         <div id="notice-board-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7"></div>
       </section>
@@ -362,7 +364,7 @@
                 <input
                   type="text"
                   id="quest-search"
-                  oninput="renderQuestLog()"
+                  oninput="writeUrlState(); renderQuestLog()"
                   placeholder="Search quests, books, stats..."
                   class="w-full pl-9 pr-3 py-2 rounded-lg bg-amber-50/90 border border-amber-900/30 text-sm text-amber-950 placeholder-amber-800/50 focus:outline-none focus:ring-2 focus:ring-wax/40"
                 />
@@ -377,9 +379,10 @@
             </div>
           </div>
 
-          <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div class="mt-4 flex flex-col lg:flex-row lg:items-center gap-3">
+            <div class="flex flex-wrap items-center gap-1.5" id="status-filter-pills"></div>
             <div class="flex flex-wrap items-center gap-1.5" id="stat-filter-pills"></div>
-            <div class="flex flex-wrap items-center gap-1.5 sm:ml-auto" id="type-filter-pills"></div>
+            <div class="flex flex-wrap items-center gap-1.5 lg:ml-auto" id="type-filter-pills"></div>
           </div>
 
           <!-- Table View -->
@@ -472,9 +475,7 @@
             </h2>
             <span class="text-xs font-cinzel text-amber-200/80 uppercase tracking-wider hidden sm:inline">Seasonal Endurance</span>
           </div>
-          <div id="active-titan-card" class="parchment-card rounded-2xl p-5 mb-4 relative"></div>
-          <div id="titan-roster-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4"></div>
-        </div>
+          <div id="active-titan-card" class="parchment-card rounded-2xl p-5 relative"></div>
         </div>
       </section>
 
@@ -517,8 +518,12 @@
       </section>
     </main>
 
-    <footer class="mt-10 text-center text-xs text-amber-200/60 font-crimson">
-      2027 Guild Quest Board • Live JSONP Companion • Official Source of Truth: Google Sheets
+    <footer class="mt-10 pt-4 border-t border-amber-200/10 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 text-center text-xs text-amber-200/60 font-crimson">
+      <span>2027 Guild Quest Board • Live JSONP Companion • Official Source of Truth: Google Sheets</span>
+      <span class="hidden sm:inline opacity-50">•</span>
+      <button onclick="openEndpointModal()" class="text-amber-300/80 hover:text-amber-100 underline underline-offset-2 font-cinzel text-[11px] tracking-wider inline-flex items-center gap-1 cursor-pointer transition">
+        <span>🔌</span> Endpoint / Sync
+      </button>
     </footer>
   </div>
 
@@ -589,7 +594,7 @@
 
       <div class="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-amber-900/15">
         <button onclick="clearEndpoint()" class="text-xs text-wax hover:underline font-semibold cursor-pointer">
-          Clear Saved URL
+          Clear Saved URL &amp; Cache
         </button>
         <div class="flex gap-2 w-full sm:w-auto justify-end">
           <button onclick="closeEndpointModal()" class="btn-wood px-4 py-2 rounded-lg font-cinzel text-xs font-semibold cursor-pointer">Cancel</button>
@@ -605,7 +610,9 @@
   <script>
     const LS_URL_KEY = 'questboard_gas_url';
     const LS_TABS_KEY = 'questboard_gas_tabs';
+    const LS_CACHE_KEY = 'questboard_cache_v1';
     const LS_CLASS_OVERRIDE_KEY = 'questboard_class_override_v1';
+    const SYNC_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
 
     const STATS_ORDER = ['Agility', 'Intellect', 'Artisan', 'Vitality', 'Stewardship', 'Strength'];
 
@@ -660,8 +667,13 @@
 
     let state = createEmptyState();
     let isLive = false;
+    let isCached = false;
     let isSyncing = false;
     let lastFetchedAt = null;
+    let lastResumeCheckAt = 0;
+    const VALID_TABS = ['board', 'log', 'dossier', 'feats'];
+    let activeTab = 'board';
+    let activeStatusFilter = 'incomplete';
     let activeStatFilter = 'All';
     let activeTypeFilter = 'All';
     let questViewMode = 'table';
@@ -684,6 +696,76 @@
       } catch (e) {
         return { ...DEFAULT_TABS };
       }
+    }
+
+    function getCacheFingerprint(url, tabs) {
+      return JSON.stringify({ url: (url || '').trim(), tabs: tabs || getSavedTabs() });
+    }
+
+    function loadCache() {
+      try {
+        const raw = localStorage.getItem(LS_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.payloads) return null;
+        const expected = getCacheFingerprint(getSavedUrl(), getSavedTabs());
+        if (parsed.fingerprint !== expected) return null;
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveCache(payloads, savedAt) {
+      try {
+        const entry = {
+          fingerprint: getCacheFingerprint(getSavedUrl(), getSavedTabs()),
+          savedAt: savedAt || new Date().toISOString(),
+          payloads
+        };
+        localStorage.setItem(LS_CACHE_KEY, JSON.stringify(entry));
+      } catch (e) {
+        // Ignore quota or storage errors gracefully
+      }
+    }
+
+    function clearCache() {
+      try {
+        localStorage.removeItem(LS_CACHE_KEY);
+      } catch (e) {}
+    }
+
+    function hydrateFromCache() {
+      const cached = loadCache();
+      if (!cached) return false;
+
+      const p = cached.payloads || {};
+      let restoredAny = false;
+      if (p.quests) { applyQuestsPayload(p.quests); restoredAny = true; }
+      if (p.board) { applyBoardPayload(p.board); restoredAny = true; }
+      if (p.character) { applyCharacterPayload(p.character); restoredAny = true; }
+      if (p.badges) { applyBadgesPayload(p.badges); restoredAny = true; }
+
+      if (restoredAny) {
+        isCached = true;
+        isLive = false;
+        lastFetchedAt = cached.savedAt || null;
+      }
+      return restoredAny;
+    }
+
+    function formatAge(isoString) {
+      if (!isoString) return 'unknown time';
+      const ms = Date.now() - new Date(isoString).getTime();
+      if (!Number.isFinite(ms) || ms < 0) return 'just now';
+      const sec = Math.floor(ms / 1000);
+      if (sec < 60) return 'just now';
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `${min}m ago`;
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return `${hr}h ago`;
+      const days = Math.floor(hr / 24);
+      return `${days}d ago`;
     }
 
     function getClassOverride() {
@@ -780,18 +862,25 @@
       const dot = document.getElementById('status-dot');
       const text = document.getElementById('status-text');
       const modalLabel = document.getElementById('modal-status-label');
+      const hasAnyData = isLive || isCached;
 
       if (isSyncing) {
         dot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-ping';
-        text.textContent = 'SYNCING LIVE SHEET...';
+        text.textContent = hasAnyData ? `SYNCING… • Showing ${formatAge(lastFetchedAt)}` : 'SYNCING LIVE SHEET...';
         modalLabel.textContent = 'SYNCING...';
         modalLabel.className = 'font-semibold text-sky-800';
       } else if (isLive && lastFetchedAt) {
         const ts = new Date(lastFetchedAt).toLocaleString();
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
-        text.textContent = `LIVE SHEET • Synced ${ts}`;
+        text.textContent = `LIVE SHEET • Synced ${formatAge(lastFetchedAt)}`;
         modalLabel.textContent = `LIVE SHEET (${ts})`;
         modalLabel.className = 'font-semibold text-emerald-800';
+      } else if (isCached && lastFetchedAt) {
+        const ts = new Date(lastFetchedAt).toLocaleString();
+        dot.className = 'w-2 h-2 rounded-full bg-amber-300';
+        text.textContent = `CACHED • Saved ${formatAge(lastFetchedAt)}`;
+        modalLabel.textContent = `CACHED (${ts})`;
+        modalLabel.className = 'font-semibold text-amber-800';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-amber-400';
         text.textContent = getSavedUrl() ? 'SYNC ERROR • Check Notice Banner' : 'AWAITING ENDPOINT • Paste Web App URL';
@@ -1188,10 +1277,11 @@
       state.totalBadges = badges.length;
     }
 
-    async function syncAllTabs() {
+    async function syncAllTabs({ force = false, silent = false } = {}) {
       const url = getSavedUrl();
       if (!url) {
         isLive = false;
+        isCached = false;
         isSyncing = false;
         state = createEmptyState();
         updateStatusUI();
@@ -1199,13 +1289,27 @@
         return;
       }
 
+      if (isSyncing) return;
+
+      // Respect cooldown for automatic/background syncs when valid cache exists
+      if (!force && lastFetchedAt && (isLive || isCached)) {
+        const ageMs = Date.now() - new Date(lastFetchedAt).getTime();
+        if (Number.isFinite(ageMs) && ageMs < SYNC_COOLDOWN_MS) {
+          return;
+        }
+      }
+
       const tabs = getSavedTabs();
       isSyncing = true;
       updateStatusUI();
-      document.getElementById('error-banner').classList.add('hidden');
-      showToast('Syncing live tabs via JSONP...');
+      if (!silent) {
+        document.getElementById('error-banner').classList.add('hidden');
+        showToast('Syncing live tabs via JSONP...');
+      }
 
-      state = createEmptyState();
+      // Preserve existing cached payloads so a failed tab never wipes good data
+      const existingCache = loadCache();
+      const mergedPayloads = existingCache && existingCache.payloads ? { ...existingCache.payloads } : {};
 
       let anyOk = false;
       let latestTs = null;
@@ -1225,6 +1329,7 @@
           if (payload && payload.ok) {
             anyOk = true;
             if (payload.fetchedAt) latestTs = payload.fetchedAt;
+            mergedPayloads[t.key] = payload;
             t.apply(payload);
           } else {
             if (payload && Array.isArray(payload.allowedTabs) && payload.allowedTabs.length) {
@@ -1240,8 +1345,15 @@
       isSyncing = false;
       if (anyOk) {
         isLive = true;
+        isCached = true;
         lastFetchedAt = latestTs || new Date().toISOString();
-        showToast('Live sheet synced successfully!');
+        saveCache(mergedPayloads, lastFetchedAt);
+        if (!silent) {
+          showToast(errors.length ? 'Synced with partial errors (kept cached tabs).' : 'Live sheet synced successfully!');
+        }
+      } else if (existingCache) {
+        isLive = false;
+        isCached = true;
       } else {
         isLive = false;
       }
@@ -1250,8 +1362,21 @@
       renderAll();
 
       if (errors.length) {
-        showErrorBanner(errors.join(' • '), lastAllowed);
+        const prefix = (isCached && !anyOk)
+          ? `Showing cached data from ${formatAge(lastFetchedAt)}. `
+          : '';
+        showErrorBanner(prefix + errors.join(' • '), lastAllowed);
+      } else {
+        document.getElementById('error-banner').classList.add('hidden');
       }
+    }
+
+    function forceSyncNow() {
+      if (!getSavedUrl()) {
+        openEndpointModal();
+        return;
+      }
+      syncAllTabs({ force: true, silent: false });
     }
 
     // UI Helpers
@@ -1279,11 +1404,113 @@
       }, 3600);
     }
 
-    function switchTab(tabId) {
-      ['board', 'log', 'dossier', 'feats'].forEach(id => {
-        document.getElementById(`panel-${id}`).classList.toggle('hidden', id !== tabId);
+    function readUrlState() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const tabParam = (params.get('tab') || '').toLowerCase();
+        if (VALID_TABS.includes(tabParam)) {
+          activeTab = tabParam;
+        }
+
+        const statusParam = (params.get('status') || '').toLowerCase();
+        if (statusParam === 'incomplete' || statusParam === 'all') {
+          activeStatusFilter = statusParam;
+        }
+
+        const statParam = params.get('stat');
+        if (statParam) activeStatFilter = statParam;
+
+        const typeParam = params.get('type');
+        if (typeParam) activeTypeFilter = typeParam;
+
+        const viewParam = (params.get('view') || '').toLowerCase();
+        if (viewParam === 'table' || viewParam === 'cards') {
+          questViewMode = viewParam;
+        }
+
+        const qParam = params.get('q');
+        if (qParam !== null) {
+          const searchEl = document.getElementById('quest-search');
+          if (searchEl) searchEl.value = qParam;
+        }
+
+        const badgeStatusParam = params.get('badgeStatus');
+        if (['All', 'Unlocked', 'Locked'].includes(badgeStatusParam)) {
+          badgeStatusFilter = badgeStatusParam;
+        }
+
+        const badgeTierParam = params.get('badgeTier');
+        if (['All', 'Epic', 'Rare', 'Common'].includes(badgeTierParam)) {
+          badgeTierFilter = badgeTierParam;
+        }
+      } catch (e) {}
+    }
+
+    function writeUrlState() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (activeTab && activeTab !== 'board') {
+          params.set('tab', activeTab);
+        } else {
+          params.delete('tab');
+        }
+
+        if (activeStatusFilter && activeStatusFilter !== 'incomplete') {
+          params.set('status', activeStatusFilter);
+        } else {
+          params.delete('status');
+        }
+
+        if (activeStatFilter && activeStatFilter !== 'All') {
+          params.set('stat', activeStatFilter);
+        } else {
+          params.delete('stat');
+        }
+
+        if (activeTypeFilter && activeTypeFilter !== 'All') {
+          params.set('type', activeTypeFilter);
+        } else {
+          params.delete('type');
+        }
+
+        if (questViewMode && questViewMode !== 'table') {
+          params.set('view', questViewMode);
+        } else {
+          params.delete('view');
+        }
+
+        const qVal = (document.getElementById('quest-search')?.value || '').trim();
+        if (qVal) {
+          params.set('q', qVal);
+        } else {
+          params.delete('q');
+        }
+
+        if (badgeStatusFilter && badgeStatusFilter !== 'All') {
+          params.set('badgeStatus', badgeStatusFilter);
+        } else {
+          params.delete('badgeStatus');
+        }
+
+        if (badgeTierFilter && badgeTierFilter !== 'All') {
+          params.set('badgeTier', badgeTierFilter);
+        } else {
+          params.delete('badgeTier');
+        }
+
+        const qs = params.toString();
+        const nextUrl = `${window.location.pathname}${qs ? '?' + qs : ''}${window.location.hash}`;
+        window.history.replaceState(null, '', nextUrl);
+      } catch (e) {}
+    }
+
+    function switchTab(tabId, { syncUrl = true } = {}) {
+      const target = VALID_TABS.includes(tabId) ? tabId : 'board';
+      activeTab = target;
+      VALID_TABS.forEach(id => {
+        document.getElementById(`panel-${id}`).classList.toggle('hidden', id !== target);
         const btn = document.getElementById(`tab-${id}`);
-        if (id === tabId) {
+        if (id === target) {
           btn.classList.add('btn-crimson');
           btn.classList.remove('btn-wood');
         } else {
@@ -1291,10 +1518,11 @@
           btn.classList.add('btn-wood');
         }
       });
+      if (syncUrl) writeUrlState();
     }
 
     function renderHeader() {
-      const hasData = isLive && state.character.totalQuests > 0;
+      const hasData = (isLive || isCached) && state.character.totalQuests > 0;
       const override = getClassOverride();
       const matrix = state.character.classMatrix || DEFAULT_CLASS_MATRIX;
       const primary = override?.primary || state.character.primaryStat || 'Agility';
@@ -1389,33 +1617,74 @@
       }
     }
 
-    function setQuestView(mode) {
-      questViewMode = mode;
-      document.getElementById('quest-log-table-wrap').classList.toggle('hidden', mode !== 'table');
-      document.getElementById('quest-log-cards-wrap').classList.toggle('hidden', mode !== 'cards');
-      document.getElementById('qv-table').className = `px-3 py-2 text-xs font-cinzel font-bold cursor-pointer ${mode === 'table' ? 'bg-amber-900 text-amber-100' : 'bg-amber-50 text-amber-950'}`;
-      document.getElementById('qv-cards').className = `px-3 py-2 text-xs font-cinzel font-bold cursor-pointer ${mode === 'cards' ? 'bg-amber-900 text-amber-100' : 'bg-amber-50 text-amber-950'}`;
+    function setQuestView(mode, { syncUrl = true } = {}) {
+      questViewMode = mode === 'cards' ? 'cards' : 'table';
+      document.getElementById('quest-log-table-wrap').classList.toggle('hidden', questViewMode !== 'table');
+      document.getElementById('quest-log-cards-wrap').classList.toggle('hidden', questViewMode !== 'cards');
+      document.getElementById('qv-table').className = `px-3 py-2 text-xs font-cinzel font-bold cursor-pointer ${questViewMode === 'table' ? 'bg-amber-900 text-amber-100' : 'bg-amber-50 text-amber-950'}`;
+      document.getElementById('qv-cards').className = `px-3 py-2 text-xs font-cinzel font-bold cursor-pointer ${questViewMode === 'cards' ? 'bg-amber-900 text-amber-100' : 'bg-amber-50 text-amber-950'}`;
+      if (syncUrl) writeUrlState();
+      renderQuestLog();
+    }
+
+    function isQuestComplete(q) {
+      return Number(q.target) > 0 && Number(q.current) >= Number(q.target);
+    }
+
+    function setStatusFilter(status) {
+      activeStatusFilter = status === 'all' ? 'all' : 'incomplete';
+      writeUrlState();
+      renderFilterPills();
+      renderQuestLog();
+    }
+
+    function setStatFilter(stat) {
+      activeStatFilter = stat || 'All';
+      writeUrlState();
+      renderFilterPills();
+      renderQuestLog();
+    }
+
+    function setTypeFilter(type) {
+      activeTypeFilter = type || 'All';
+      writeUrlState();
+      renderFilterPills();
       renderQuestLog();
     }
 
     function renderFilterPills() {
+      const statusOptions = [
+        { key: 'incomplete', label: 'Incomplete' },
+        { key: 'all', label: 'All' }
+      ];
+      document.getElementById('status-filter-pills').innerHTML =
+        `<span class="text-xs font-cinzel font-bold text-amber-950/70 mr-1 uppercase">Status:</span>` +
+        statusOptions.map(o => `<button type="button" onclick="setStatusFilter('${o.key}')" class="px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${activeStatusFilter === o.key ? 'bg-wax text-amber-50 shadow' : 'bg-amber-900/10 text-amber-950 hover:bg-amber-900/20'}">${o.label}</button>`).join('');
+
       const stats = ['All', ...Array.from(new Set(state.quests.map(q => q.stat).filter(Boolean)))];
       const types = ['All', ...Array.from(new Set(state.quests.map(q => q.type).filter(Boolean)))];
+      if (activeStatFilter !== 'All' && state.quests.length && !stats.includes(activeStatFilter)) {
+        stats.push(activeStatFilter);
+      }
+      if (activeTypeFilter !== 'All' && state.quests.length && !types.includes(activeTypeFilter)) {
+        types.push(activeTypeFilter);
+      }
       document.getElementById('stat-filter-pills').innerHTML =
         `<span class="text-xs font-cinzel font-bold text-amber-950/70 mr-1 uppercase">Stat:</span>` +
-        stats.map(s => `<button onclick="activeStatFilter='${escapeAttr(s)}'; renderFilterPills(); renderQuestLog();" class="px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${activeStatFilter === s ? 'bg-wax text-amber-50 shadow' : 'bg-amber-900/10 text-amber-950 hover:bg-amber-900/20'}">${escapeAttr(s)}</button>`).join('');
+        stats.map(s => `<button type="button" data-stat="${escapeAttr(s)}" onclick="setStatFilter(this.dataset.stat)" class="px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${activeStatFilter === s ? 'bg-wax text-amber-50 shadow' : 'bg-amber-900/10 text-amber-950 hover:bg-amber-900/20'}">${escapeAttr(s)}</button>`).join('');
       document.getElementById('type-filter-pills').innerHTML =
         `<span class="text-xs font-cinzel font-bold text-amber-950/70 mr-1 uppercase">Type:</span>` +
-        types.map(t => `<button onclick="activeTypeFilter='${escapeAttr(t)}'; renderFilterPills(); renderQuestLog();" class="px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${activeTypeFilter === t ? 'bg-amber-900 text-amber-50 shadow' : 'bg-amber-900/10 text-amber-950 hover:bg-amber-900/20'}">${escapeAttr(t)}</button>`).join('');
+        types.map(t => `<button type="button" data-type="${escapeAttr(t)}" onclick="setTypeFilter(this.dataset.type)" class="px-2.5 py-1 rounded-full text-xs font-semibold transition cursor-pointer ${activeTypeFilter === t ? 'bg-amber-900 text-amber-50 shadow' : 'bg-amber-900/10 text-amber-950 hover:bg-amber-900/20'}">${escapeAttr(t)}</button>`).join('');
     }
 
     function renderQuestLog() {
       const query = (document.getElementById('quest-search')?.value || '').toLowerCase();
       const filtered = state.quests.filter(q => {
+        const matchStatus = activeStatusFilter === 'all' || !isQuestComplete(q);
         const matchQ = q.title.toLowerCase().includes(query) || q.stat.toLowerCase().includes(query) || q.type.toLowerCase().includes(query);
         const matchStat = activeStatFilter === 'All' || q.stat === activeStatFilter;
         const matchType = activeTypeFilter === 'All' || q.type === activeTypeFilter;
-        return matchQ && matchStat && matchType;
+        return matchStatus && matchQ && matchStat && matchType;
       });
 
       const empty = document.getElementById('quest-log-empty');
@@ -1572,12 +1841,12 @@
         megaSummaryEl.textContent = 'From 2027 Character Sheet';
       }
 
+      const activeMegaBosses = state.megaBosses.filter(b => String(b.status || '').toUpperCase().includes('ACTIVE'));
       const megaEl = document.getElementById('mega-bosses-grid');
-      if (!state.megaBosses.length) {
-        megaEl.innerHTML = `<div class="col-span-full parchment-card rounded-xl p-5 text-center text-sm font-crimson italic text-amber-900/80">No Mega Bosses loaded yet. Sync your live <code>2027 Character Sheet</code> tab.</div>`;
+      if (!activeMegaBosses.length) {
+        megaEl.innerHTML = `<div class="col-span-full parchment-card rounded-xl p-5 text-center text-sm font-crimson italic text-amber-900/80">${state.megaBosses.length ? 'No active Mega Bosses right now.' : 'No Mega Bosses loaded yet. Sync your live <code>2027 Character Sheet</code> tab.'}</div>`;
       } else {
-        megaEl.innerHTML = state.megaBosses.map(b => {
-          const isActive = String(b.status || '').toUpperCase().includes('ACTIVE');
+        megaEl.innerHTML = activeMegaBosses.map(b => {
           const pct = b.hp > 0 ? Math.max(0, Math.min(100, Math.round((b.currentHp / b.hp) * 100))) : 0;
           return `
             <div class="parchment-card rounded-xl p-5 relative">
@@ -1587,7 +1856,7 @@
                   <div class="text-[11px] font-cinzel font-bold uppercase tracking-widest text-amber-900/70">${escapeAttr(b.stat)} Trial</div>
                   <h3 class="font-cinzel text-lg font-bold text-amber-950">${escapeAttr(b.name)}</h3>
                 </div>
-                ${isActive ? `<span class="stamp-active px-2 py-0.5 text-[10px] rounded-sm">ACTIVE</span>` : `<span class="px-2 py-0.5 text-[10px] font-cinzel font-bold rounded bg-amber-900/10 text-amber-900/70">${escapeAttr(b.status)}</span>`}
+                <span class="stamp-active px-2 py-0.5 text-[10px] rounded-sm">ACTIVE</span>
               </div>
               <div class="flex items-center justify-between text-xs font-semibold text-amber-950 mb-1">
                 <span>${escapeAttr(b.unitsText || 'Boss HP')}</span>
@@ -1601,17 +1870,16 @@
         }).join('');
       }
 
-      // Rotating Weekly Boss Roster
+      // Rotating Weekly Boss Roster (Active only)
+      const activeWeeklyBosses = state.weeklyBosses.filter(w => String(w.status || '').toUpperCase().includes('ACTIVE'));
       const weeklyEl = document.getElementById('weekly-bosses-grid');
-      if (!state.weeklyBosses.length) {
-        weeklyEl.innerHTML = `<div class="col-span-full parchment-card rounded-xl p-5 text-center text-sm font-crimson italic text-amber-900/80">No Weekly Bosses loaded yet. Sync your live <code>2027 Character Sheet</code> tab.</div>`;
+      if (!activeWeeklyBosses.length) {
+        weeklyEl.innerHTML = `<div class="col-span-full parchment-card rounded-xl p-5 text-center text-sm font-crimson italic text-amber-900/80">${state.weeklyBosses.length ? 'No active Weekly Bosses right now.' : 'No Weekly Bosses loaded yet. Sync your live <code>2027 Character Sheet</code> tab.'}</div>`;
       } else {
-        weeklyEl.innerHTML = state.weeklyBosses.map(w => {
-          const isActive = String(w.status || '').toUpperCase().includes('ACTIVE');
-          return `
-            <div class="parchment-card rounded-xl p-4 relative ${isActive ? 'ring-2 ring-wax/70' : 'opacity-90'}">
+        weeklyEl.innerHTML = activeWeeklyBosses.map(w => `
+            <div class="parchment-card rounded-xl p-4 relative ring-2 ring-wax/70">
               <div class="flex items-center justify-between mb-2">
-                <span class="text-[10px] font-cinzel font-bold uppercase tracking-wider px-2 py-0.5 rounded ${isActive ? 'bg-wax text-amber-50' : 'bg-amber-900/15 text-amber-950'}">${escapeAttr(w.status)}</span>
+                <span class="text-[10px] font-cinzel font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-wax text-amber-50">${escapeAttr(w.status)}</span>
                 <span class="text-[11px] font-cinzel font-bold text-gold-dark">${escapeAttr(w.mult)}</span>
               </div>
               <h4 class="font-cinzel text-base font-bold text-amber-950">${w.id ? `#${escapeAttr(w.id)} ` : ''}${escapeAttr(w.name)}</h4>
@@ -1620,8 +1888,7 @@
                 <div class="h-full boss-hp-fill rounded-full" style="width:100%"></div>
               </div>
             </div>
-          `;
-        }).join('');
+          `).join('');
       }
 
       // Active Titan & Annual Roster
@@ -1646,53 +1913,12 @@
         titanCard.innerHTML = `<p class="text-sm font-crimson italic text-amber-900/80 text-center">No Titan telemetry loaded yet. Sync your live <code>2027 Character Sheet</code> tab.</p>`;
       }
 
-      const titanRosterEl = document.getElementById('titan-roster-grid');
-      const roster = state.character.titanRoster || [];
-      titanRosterEl.innerHTML = roster.map(tr => `
-        <div class="parchment-card rounded-xl p-4">
-          <div class="flex items-center justify-between text-[10px] font-cinzel font-bold uppercase tracking-wider text-amber-900/75 mb-1">
-            <span>${escapeAttr(tr.quarter)}</span>
-            <span>${escapeAttr(tr.status)}</span>
-          </div>
-          <h4 class="font-cinzel text-sm font-bold text-amber-950">${escapeAttr(tr.name)}</h4>
-          <p class="text-xs text-amber-900/75 font-crimson italic">${escapeAttr(tr.window)}</p>
-          <p class="text-xs text-amber-950 font-semibold mt-1.5">${Number(tr.maxHp || 0).toLocaleString()} HP • ${escapeAttr(tr.siegeDamage || '')}</p>
-        </div>
-      `).join('');
 
-      const rules = state.character.raidRules || [];
-      const rulesCard = document.getElementById('raid-rules-card');
-      const rulesList = document.getElementById('raid-rules-list');
-      if (rules.length) {
-        rulesCard.classList.remove('hidden');
-        rulesList.innerHTML = rules.map(r => `<li>${escapeAttr(r)}</li>`).join('');
-      } else {
-        rulesCard.classList.add('hidden');
-      }
 
-      // 6x6 Class Title Matrix
-      const matrixTable = document.getElementById('class-matrix-table');
-      const mHeaders = matrix.headers || STATS_ORDER;
-      const mRows = matrix.rows || DEFAULT_CLASS_MATRIX.rows;
-      const thead = `<thead><tr class="border-b-2 border-amber-900/30 font-cinzel text-xs uppercase text-amber-950"><th class="py-2 px-2">Primary \\ Secondary</th>${
-        mHeaders.map(h => `<th class="py-2 px-2">${escapeAttr(h)}</th>`).join('')
-      }</tr></thead>`;
-      const tbody = `<tbody class="divide-y divide-amber-900/15">${
-        mRows.map(r => `<tr>
-          <th class="py-2 px-2 font-cinzel text-xs font-bold text-amber-950">${escapeAttr(r.primary)}</th>
-          ${(r.titles || []).map((title, idx) => {
-            const isSelected = r.primary === primary && mHeaders[idx] === secondary;
-            const cls = isSelected ? 'bg-gold/35 font-bold text-amber-950 rounded' : 'text-amber-900/90';
-            return `<td class="py-2 px-2 ${cls}">${escapeAttr(title)}</td>`;
-          }).join('')}
-        </tr>`).join('')
-      }</tbody>`;
-      matrixTable.innerHTML = thead + tbody;
+
     }
 
-    function setBadgeFilter(kind, value) {
-      if (kind === 'status') badgeStatusFilter = value;
-      if (kind === 'tier') badgeTierFilter = value;
+    function syncBadgeFilterButtons() {
       document.querySelectorAll('.badge-status-btn').forEach(btn => {
         const active = btn.dataset.badgeStatus === badgeStatusFilter;
         btn.className = `badge-status-btn px-3.5 py-1.5 rounded-full text-xs font-cinzel font-semibold cursor-pointer ${active ? 'bg-amber-500 text-stone-950' : 'bg-stone-800/80 text-amber-200 border border-amber-500/25'}`;
@@ -1701,6 +1927,13 @@
         const active = btn.dataset.badgeTier === badgeTierFilter;
         btn.className = `badge-tier-btn px-3 py-1.5 rounded-full text-xs font-cinzel font-semibold cursor-pointer ${active ? 'bg-amber-500/35 text-amber-100 border border-amber-400' : 'bg-stone-800/70 text-amber-200/80 border border-amber-500/20'}`;
       });
+    }
+
+    function setBadgeFilter(kind, value, { syncUrl = true } = {}) {
+      if (kind === 'status') badgeStatusFilter = value;
+      if (kind === 'tier') badgeTierFilter = value;
+      syncBadgeFilterButtons();
+      if (syncUrl) writeUrlState();
       renderBadges();
     }
 
@@ -1748,7 +1981,7 @@
               <div class="flex items-center justify-between gap-2 mb-3">
                 ${iconHtml}
               </div>
-                <div class="w-12 px-2 py-0.5 rounded-full text-[10px] font-cinzel font-bold border ${tierColors[b.tier] || tierColors.Common}">${escapeAttr(b.tier)}</div>
+              <div class="inline-block w-fit px-2 py-0.5 rounded-full text-[10px] font-cinzel font-bold border mb-1 ${tierColors[b.tier] || tierColors.Common}">${escapeAttr(b.tier)}</div>
               <div class="text-[10px] font-cinzel uppercase tracking-widest text-amber-300/70">${escapeAttr(b.category)}</div>
               <h4 class="font-cinzel text-sm sm:text-base font-bold text-amber-100 mt-0.5">${escapeAttr(b.name)}</h4>
               <p class="text-xs font-crimson text-amber-100/70 mt-1">${escapeAttr(b.desc)}</p>
@@ -1783,6 +2016,8 @@
     }
 
     function saveAndSyncNow() {
+      const prevUrl = getSavedUrl();
+      const prevTabs = getSavedTabs();
       const url = document.getElementById('gas-url-input').value.trim();
       const tabs = {
         quests: document.getElementById('tab-name-quests').value.trim() || DEFAULT_TABS.quests,
@@ -1790,26 +2025,45 @@
         character: document.getElementById('tab-name-character').value.trim() || DEFAULT_TABS.character,
         badges: document.getElementById('tab-name-badges').value.trim() || DEFAULT_TABS.badges
       };
+      const changed = getCacheFingerprint(url, tabs) !== getCacheFingerprint(prevUrl, prevTabs);
       try {
         localStorage.setItem(LS_URL_KEY, url);
         localStorage.setItem(LS_TABS_KEY, JSON.stringify(tabs));
       } catch (e) {}
+      if (changed) {
+        clearCache();
+        state = createEmptyState();
+        isCached = false;
+        isLive = false;
+        lastFetchedAt = null;
+      }
       closeEndpointModal();
-      syncAllTabs();
+      syncAllTabs({ force: true, silent: false });
     }
 
     function clearEndpoint() {
       try {
         localStorage.removeItem(LS_URL_KEY);
       } catch (e) {}
+      clearCache();
       isLive = false;
+      isCached = false;
       lastFetchedAt = null;
       state = createEmptyState();
       document.getElementById('error-banner').classList.add('hidden');
       updateStatusUI();
       renderAll();
       closeEndpointModal();
-      showToast('Cleared saved URL and reset board.');
+      showToast('Cleared saved URL, cache, and reset board.');
+    }
+
+    function handleMobileResume() {
+      const now = Date.now();
+      if (now - lastResumeCheckAt < 5000) return; // debounce rapid switches
+      lastResumeCheckAt = now;
+      if (!getSavedUrl()) return;
+      updateStatusUI();
+      syncAllTabs({ force: false, silent: true });
     }
 
     function renderAll() {
@@ -1822,11 +2076,40 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      readUrlState();
       initClassSelectors();
+      if (getSavedUrl()) {
+        hydrateFromCache();
+      }
+      switchTab(activeTab, { syncUrl: false });
+      setQuestView(questViewMode, { syncUrl: false });
+      syncBadgeFilterButtons();
       renderAll();
       updateStatusUI();
       if (getSavedUrl()) {
-        syncAllTabs();
+        syncAllTabs({ force: !isCached, silent: isCached });
+      }
+    });
+
+    window.addEventListener('popstate', () => {
+      readUrlState();
+      switchTab(activeTab, { syncUrl: false });
+      setQuestView(questViewMode, { syncUrl: false });
+      syncBadgeFilterButtons();
+      renderFilterPills();
+      renderQuestLog();
+      renderBadges();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        handleMobileResume();
+      }
+    });
+
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) {
+        handleMobileResume();
       }
     });
   </script>
